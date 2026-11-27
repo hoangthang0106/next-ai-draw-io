@@ -1,14 +1,14 @@
 # IT-MANAGER | Next AI Draw.io | Portainer Git Stack
-# Docker host LAN: 192.168.20.194; published web: 18894:18894/tcp
-# DO NOT use a Docker subnet overlapping LAN/VLAN or another Docker network.
-# Dedicated Docker bridge: 10.250.194.0/28, app container IP 10.250.194.2.
-# The old automatically created 192.168.0.x stack network must be removed
-# after all containers detach, otherwise the host may keep its conflicting route.
+# IMPORTANT: Reuse Docker's existing system bridge (172.17.0.0/16 on this host).
+# Do not create an additional Compose bridge: previous Docker auto-IPAM
+# assigned 192.168.0.x and coincided with loss of LAN/VLAN connectivity.
+# Published service stays 18894:18894/tcp (host port = container port).
 services:
   next-ai-draw-io:
     image: ghcr.io/dayuanjiang/next-ai-draw-io:latest
     container_name: next-ai-draw-io
     restart: unless-stopped
+    network_mode: bridge
     ports:
       - "18894:18894/tcp"
     environment:
@@ -16,9 +16,6 @@ services:
       HOSTNAME: "0.0.0.0"
       TZ: "Asia/Ho_Chi_Minh"
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
-    networks:
-      drawio_isolated:
-        ipv4_address: 10.250.194.2
     volumes:
       - next_ai_drawio_data:/app/data
     security_opt:
@@ -28,13 +25,6 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-
-networks:
-  drawio_isolated:
-    driver: bridge
-    ipam:
-      config:
-        - subnet: 10.250.194.0/28
 
 volumes:
   next_ai_drawio_data:
