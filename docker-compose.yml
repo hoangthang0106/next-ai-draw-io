@@ -1,7 +1,9 @@
 # IT-MANAGER | Next AI Draw.io | Portainer Git Stack
-# Host 192.168.20.194 | host:container TCP port convention: 18894:18894
-# Uses the upstream published image: no Docker build, no .env file in the repo.
-# Set optional ADMIN_PASSWORD in Portainer > Stack > Environment variables.
+# Docker host LAN: 192.168.20.194; published web: 18894:18894/tcp
+# DO NOT use a Docker subnet overlapping LAN/VLAN or another Docker network.
+# Dedicated Docker bridge: 10.250.194.0/28, app container IP 10.250.194.2.
+# The old automatically created 192.168.0.x stack network must be removed
+# after all containers detach, otherwise the host may keep its conflicting route.
 services:
   next-ai-draw-io:
     image: ghcr.io/dayuanjiang/next-ai-draw-io:latest
@@ -14,6 +16,9 @@ services:
       HOSTNAME: "0.0.0.0"
       TZ: "Asia/Ho_Chi_Minh"
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+    networks:
+      drawio_isolated:
+        ipv4_address: 10.250.194.2
     volumes:
       - next_ai_drawio_data:/app/data
     security_opt:
@@ -23,6 +28,13 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  drawio_isolated:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.250.194.0/28
 
 volumes:
   next_ai_drawio_data:
