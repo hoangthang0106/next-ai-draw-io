@@ -1,16 +1,29 @@
+# IT-MANAGER | Next AI Draw.io | Portainer Git Stack
+# Host 192.168.20.194 | host:container TCP port convention: 18894:18894
+# Uses the upstream published image: no Docker build, no .env file in the repo.
+# Set optional ADMIN_PASSWORD in Portainer > Stack > Environment variables.
 services:
   next-ai-draw-io:
-    build:
-      context: .
-      # draw.io is bundled into the image (public/drawio), no separate container needed
-      # Uncomment below for subdirectory deployment
-      # args:
-      #   - NEXT_PUBLIC_BASE_PATH=/nextaidrawio
-    ports: ["3000:3000"]
-    env_file: .env
+    image: ghcr.io/dayuanjiang/next-ai-draw-io:latest
+    container_name: next-ai-draw-io
+    restart: unless-stopped
+    ports:
+      - "18894:18894/tcp"
+    environment:
+      PORT: "18894"
+      HOSTNAME: "0.0.0.0"
+      TZ: "Asia/Ho_Chi_Minh"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
     volumes:
-      # Persists admin panel settings (data/settings.json)
-      - ./data:/app/data
-    # environment:
-    #   # For subdirectory deployment, uncomment and set your path:
-    #   NEXT_PUBLIC_BASE_PATH: /nextaidrawio
+      - next_ai_drawio_data:/app/data
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  next_ai_drawio_data:
+    name: next_ai_drawio_data
