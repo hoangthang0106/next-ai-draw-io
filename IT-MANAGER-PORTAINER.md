@@ -21,45 +21,33 @@ Repo triển khai: https://github.com/hoangthang0106/next-ai-draw-io
 - Volume Docker `next_ai_drawio_data` lưu cấu hình trang quản trị `/app/data`. Giữ volume này khi redeploy.
 - Không cần file `.env` trong Git repository, không cần bật relative path volumes.
 
-## Sửa xung đột IP mạng Docker (27/11/2026)
+## Khắc phục sự cố mất kết nối LAN khi triển khai (27/11/2026)
 
-Bản trước Docker tự cấp IP container `192.168.0.2`. Điều này **có thể** xung đột mạng LAN/VLAN (cần kiểm tra subnet thật của network cũ).
+Người triển khai xác nhận: sau khi cài bản Compose cũ, nhiều IP/ứng dụng LAN không truy cập được; **xóa Stack Next AI Draw.io thì các ứng dụng trở lại bình thường**. Khi container chạy, Portainer từng hiện IP `192.168.0.2`. Đây là bằng chứng sự cố có liên quan tới việc tạo Stack/network, nhưng chưa xác nhận subnet mask hay root cause cụ thể.
 
-Compose đã chuyển sang một Docker bridge riêng:
+**Compose hiện tại KHÔNG tạo Docker network riêng** nữa. Dòng `network_mode: bridge` gắn container vào network **`bridge` của Docker host** đang tồn tại (`172.17.0.0/16` theo ảnh Portainer), do đó không bổ sung bridge hoặc route cho subnet mới. Container nhận IP `172.17.0.x` tự động; không khóa vào một IP cụ thể.
 
-- Network: `10.250.194.0/28`
-- Container IP: `10.250.194.2`
-- Web port duy nhất trên Docker host: `18894:18894/tcp`
-- **KHÔNG thay IP LAN `192.168.20.194` của Docker host.**
-- Chưa thể xác minh dải `10.250.194.0/28` thực sự chưa bị dùng trên host; nếu Docker báo `Pool overlaps with other one on this address space`, kiểm tra `docker network inspect` và chọn dải khác không giao nhau.
+- Web public: **`18894:18894/tcp`**, đúng quy ước host port bằng container port.
+- IP LAN Docker host giữ nguyên: **`192.168.20.194`**.
+- Dữ liệu admin trong volume `next_ai_drawio_data`, không bị xóa khi gỡ Stack nếu không chọn xóa volumes.
+- Không thực hiện `docker network prune`, xóa network các Stack khác, hay đổi IP LAN của host.
+- Default `bridge` là mạng dùng chung; giải pháp này ưu tiên tránh sinh subnet mới hơn cô lập network riêng. Nếu về sau cần cô lập, phải kiểm kê subnet LAN/VLAN và Docker trước khi tạo network.
 
-### Áp dụng trên Portainer
+### Cài lại để kiểm chứng (sau khi kết nối LAN đã phục hồi)
 
-1. `Stacks` > `next-ai-draw-io` > **Pull and redeploy** để lấy Compose mới trên GitHub.
-2. Kiểm tra `Containers` > `next-ai-draw-io` > IP Address: dự kiến `10.250.194.2`.
-3. Kiểm tra các network: `docker network ls`; đặc biệt `next-ai-draw-io_default` là mạng mặc định cũ có thể còn tồn tại và tiếp tục chiếm route.
-4. Nếu thấy mạng cũ `next-ai-draw-io_default`, kiểm tra trước khi xóa:
-   ```bash
-   docker network inspect next-ai-draw-io_default \
-     --format '{{json .IPAM.Config}} | Containers: {{len .Containers}}'
-   ```
-   **Chỉ khi Containers: 0** và chắc chắn đó là network cũ của đúng Stack này, mới chạy:
-   ```bash
-   docker network rm next-ai-draw-io_default
-   ```
-   Nếu network còn container đang sử dụng, KHÔNG cưỡng bức xóa; trước tiên dừng đúng ứng dụng/Stack đang giữ kết nối. KHÔNG chạy `docker network prune` hoặc xóa toàn bộ network trên host.
+1. Dùng đúng Portainer Git Stack từ repo, nhánh `main`, path `docker-compose.yml` (không dán Compose cũ từ cache).
+2. Kiểm tra trong Portainer > Containers > `next-ai-draw-io` > Network phải là `bridge`, IP trong dải `172.17.0.0/16` theo host hiện tại; **không phải `192.168.0.2` hoặc `10.250.194.2`**.
+3. Mở `http://192.168.20.194:18894/` và thử truy cập một dịch vụ LAN khác ngay khi container chạy.
+4. Nếu LAN lại mất kết nối, gỡ đúng Stack này để khôi phục, không thay network của các ứng dụng khác. Sau đó kiểm tra host `ip -4 route`, `docker network ls`, `sudo ss -lntp`, `docker ps` trước khi tiếp tục.
 
-### Chẩn đoán nếu tất cả IP trong LAN cùng bị ảnh hưởng
+### Kiểm tra mạng trước và sau (read-only)
 
 ```bash
-docker network ls
-docker network inspect next-ai-draw-io_default
 ip -4 route
-ip -4 addr
-docker ps --filter name=next-ai-draw-io --format 'table {{.Names}}\t{{.Ports}}'
+docker network ls
+docker network inspect bridge --format '{{range .IPAM.Config}}{{.Subnet}} gateway={{.Gateway}}{{end}}'
+docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
 ```
-
-Nếu route trùng VLAN còn tồn tại, hãy xử lý network cũ trước; đổi IP container **không tự xóa route của bridge cũ**. Nếu lỗi vẫn xảy ra sau khi network cũ đã được xóa, phải xác minh gateway, VLAN, firewall và IP thực tế của Docker host; không kết luận nguyên nhân chỉ bằng container IP.
 
 ## Cấu hình AI
 
